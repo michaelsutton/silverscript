@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use super::builtin_types::{builtin_return_type, constructor_return_type, indexed_introspection_type, introspection_type};
+use super::builtin_types::{
+    BuiltinReturn, builtin_return, constructor_return_type, indexed_introspection_type, introspection_type, qm31_return_type,
+};
 use super::type_check::split_part_type;
 use super::*;
 use crate::ast::{ArrayDim, ConstantAst, ContractAst, ContractFieldAst, FunctionAst, ParamAst, Statement, TypeBase, TypeRef};
@@ -292,17 +294,30 @@ fn infer_expr_type<'i>(
         ExprKind::Byte(_) => Some(TypeRef { base: TypeBase::Byte, array_dims: Vec::new() }),
         ExprKind::Identifier(name) => types.get(name).cloned(),
         ExprKind::Array { type_ref, .. } => Some(type_ref.clone()),
-        ExprKind::Call { name, .. } => {
+        ExprKind::Call { name, args, .. } => {
             if let Some(type_ref) = as_cast_type(name) {
                 return Ok(Some(type_ref));
             }
             if let Some(function) = functions.get(name) {
                 return Ok((!function.entrypoint).then(|| function.return_type()).flatten());
             }
-            parse_type_ref(name)
-                .ok()
-                .filter(|type_ref| !matches!(type_ref.base, TypeBase::Custom(_)))
-                .or_else(|| builtin_return_type(name))
+            if let Ok(type_ref) = parse_type_ref(name)
+                && !matches!(type_ref.base, TypeBase::Custom(_))
+            {
+                return Ok(Some(type_ref));
+            }
+            match builtin_return(name) {
+                Some(BuiltinReturn::Value(type_ref)) => Some(type_ref),
+                Some(BuiltinReturn::Qm31(parameters)) if parameters.len() == args.len() => {
+                    let mut arg_types = Vec::with_capacity(args.len());
+                    for arg in args {
+                        let Some(arg_type) = infer_expr_type(arg, types, constants, functions)? else { return Ok(None) };
+                        arg_types.push(arg_type);
+                    }
+                    Some(qm31_return_type(name, parameters, &arg_types, constants)?)
+                }
+                _ => None,
+            }
         }
         ExprKind::New { name, .. } => constructor_return_type(name),
         ExprKind::Binary { op: BinaryOp::Add, left, right } => {

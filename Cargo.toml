@@ -16,17 +16,17 @@ edition = "2024"
 license = "ISC"
 authors = ["Kaspa developers"]
 repository = "https://github.com/kaspanet/silverscript"
-rust-version = "1.94.0"
+rust-version = "1.95.0"
 
 [workspace.dependencies]
-kaspa-consensus-core = "2.1.0"
-kaspa-consensus = "2.1.0"
-kaspa-addresses = "2.1.0"
-kaspa-hashes = "2.1.0"
-kaspa-muhash = "2.1.0"
-kaspa-txscript = "2.2.0"
-kaspa-txscript-zk-sdk = "2.2.0"
-kaspa-txscript-errors = "2.1.0"
+kaspa-consensus-core = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8701782c218b1fc72a58ed6d2fdddd1aaa40b118" }
+kaspa-consensus = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8701782c218b1fc72a58ed6d2fdddd1aaa40b118" }
+kaspa-addresses = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8701782c218b1fc72a58ed6d2fdddd1aaa40b118" }
+kaspa-hashes = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8701782c218b1fc72a58ed6d2fdddd1aaa40b118" }
+kaspa-muhash = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8701782c218b1fc72a58ed6d2fdddd1aaa40b118" }
+kaspa-txscript = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8701782c218b1fc72a58ed6d2fdddd1aaa40b118" }
+kaspa-txscript-zk-sdk = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8701782c218b1fc72a58ed6d2fdddd1aaa40b118" }
+kaspa-txscript-errors = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8701782c218b1fc72a58ed6d2fdddd1aaa40b118" }
 blake2b_simd = "1.0.2"
 blake3 = "1.8.5"
 faster-hex = "0.10"

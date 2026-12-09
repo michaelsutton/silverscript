@@ -9,7 +9,7 @@ use crate::ast::{
 
 use super::builtin_types::{
     BuiltinReturn, builtin_parameters, builtin_return, constructor_parameters, constructor_return_type, g16_verify_parameter_types,
-    indexed_introspection_type, introspection_type, r0_succinct_verify_unavailable,
+    indexed_introspection_type, introspection_type, qm31_return_type, r0_succinct_verify_unavailable,
 };
 use super::structs::{StructRegistry, flattened_struct_field_specs_for_type, is_struct, struct_name};
 use super::{
@@ -346,8 +346,15 @@ pub(super) fn check_call<'i>(
         }
         return Ok(Some(cast_type));
     }
-    let Some(return_type) = builtin_return(name) else {
-        return Err(CompilerError::Unsupported(format!("function '{name}' not found")));
+    let return_type = match builtin_return(name) {
+        Some(BuiltinReturn::Qm31(parameters)) => {
+            check_arity(name, args, parameters.len())?;
+            let arg_types = args.iter().map(|arg| check_expr(arg, None, ctx)).collect::<Result<Vec<_>, _>>()?;
+            return Ok(Some(qm31_return_type(name, parameters, &arg_types, ctx.constants)?));
+        }
+        Some(BuiltinReturn::Value(type_ref)) => Some(type_ref),
+        Some(BuiltinReturn::Void) => None,
+        None => return Err(CompilerError::Unsupported(format!("function '{name}' not found"))),
     };
     if name == "g16.verify" {
         // g16.verify requires special treatment since it has variable amount of arguments
@@ -357,10 +364,7 @@ pub(super) fn check_call<'i>(
             .ok_or_else(|| CompilerError::Unsupported(format!("builtin function '{name}' has no parameter types")))?;
         check_builtin_args(name, args, parameters, ctx)?;
     }
-    match return_type {
-        BuiltinReturn::Value(type_ref) => Ok(Some(type_ref)),
-        BuiltinReturn::Void => Ok(None),
-    }
+    Ok(return_type)
 }
 
 fn validate_scalar_cast_compatibility<'i>(

@@ -1,6 +1,8 @@
-use crate::ast::{ArrayDim, IndexedIntrospectionKind, IntrospectionKind, TypeBase, TypeRef};
+use std::collections::HashMap;
 
-use super::{CompilerError, STATE_TYPE_NAME};
+use crate::ast::{ArrayDim, Expr, IndexedIntrospectionKind, IntrospectionKind, TypeBase, TypeRef};
+
+use super::{CompilerError, STATE_TYPE_NAME, array_type_size};
 
 fn scalar(base: TypeBase) -> TypeRef {
     TypeRef { base, array_dims: Vec::new() }
@@ -13,6 +15,7 @@ fn byte_array(dimension: ArrayDim) -> TypeRef {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum BuiltinReturn {
     Value(TypeRef),
+    Qm31(&'static [&'static str]),
     Void,
 }
 
@@ -89,6 +92,7 @@ pub(super) fn builtin_return(name: &str) -> Option<BuiltinReturn> {
         | "r0.succinct.sha256.verify" => return Some(BuiltinReturn::Void),
         "blake2b"
         | "blake2bWithKey"
+        | "blake2s"
         | "blake3"
         | "blake3WithKey"
         | "templateHash"
@@ -97,6 +101,8 @@ pub(super) fn builtin_return(name: &str) -> Option<BuiltinReturn> {
         | "OpChainblockSeqCommit"
         | "OpInputCovenantId"
         | "OpOutputCovenantId" => byte_array(ArrayDim::Fixed(32)),
+        "qm31Add" | "qm31Sub" | "qm31Mul" => return Some(BuiltinReturn::Qm31(&["lhs", "rhs"])),
+        "qm31Inv" => return Some(BuiltinReturn::Qm31(&["value"])),
         "OpTxSubnetId" => byte_array(ArrayDim::Fixed(20)),
         "OpTxInputSeq" => byte_array(ArrayDim::Fixed(8)),
         "OpTxPayloadSubstr" | "OpTxInputScriptSigSubstr" | "OpTxInputSpkSubstr" | "OpTxOutputSpkSubstr" | "OpNum2Bin" => {
@@ -110,8 +116,38 @@ pub(super) fn builtin_return(name: &str) -> Option<BuiltinReturn> {
 pub(super) fn builtin_return_type(name: &str) -> Option<TypeRef> {
     match builtin_return(name)? {
         BuiltinReturn::Value(type_ref) => Some(type_ref),
-        BuiltinReturn::Void => None,
+        BuiltinReturn::Qm31(_) | BuiltinReturn::Void => None,
     }
+}
+
+pub(super) fn qm31_return_type<'i>(
+    name: &str,
+    parameters: &[&str],
+    arg_types: &[TypeRef],
+    constants: &HashMap<String, Expr<'i>>,
+) -> Result<TypeRef, CompilerError> {
+    let mut max_width = 0;
+    let mut has_dynamic_arg = false;
+    for (parameter, arg_type) in parameters.iter().zip(arg_types) {
+        let arg_width = match (&arg_type.base, arg_type.array_dims.as_slice()) {
+            (TypeBase::Byte, [ArrayDim::Dynamic]) => {
+                has_dynamic_arg = true;
+                continue;
+            }
+            (TypeBase::Byte, [_]) => array_type_size(arg_type, constants)?,
+            _ => None,
+        };
+        let Some(arg_width @ (4 | 8 | 16)) = arg_width else {
+            return Err(CompilerError::Unsupported(format!(
+                "{name}() argument '{parameter}' expects byte[4], byte[8], byte[16], or byte[], got {}",
+                arg_type.type_name()
+            )));
+        };
+        max_width = max_width.max(arg_width);
+    }
+    // A dynamic operand cannot widen an already quartic result.
+    let dimension = if has_dynamic_arg && max_width < 16 { ArrayDim::Dynamic } else { ArrayDim::Fixed(max_width) };
+    Ok(byte_array(dimension))
 }
 
 pub(super) fn r0_succinct_verify_unavailable(name: &str) -> Option<CompilerError> {
@@ -149,7 +185,7 @@ pub(super) fn is_builtin_name(name: &str) -> bool {
 pub(super) fn builtin_parameters(name: &str) -> Option<Vec<(&'static str, TypeRef)>> {
     Some(match name {
         "signed" | "unsigned" => vec![("value", scalar(TypeBase::Byte))],
-        "length" | "sha256" | "blake2b" | "blake3" => vec![("data", byte_array(ArrayDim::Dynamic))],
+        "length" | "sha256" | "blake2b" | "blake2s" | "blake3" => vec![("data", byte_array(ArrayDim::Dynamic))],
         "blake2bWithKey" => vec![("data", byte_array(ArrayDim::Dynamic)), ("key", byte_array(ArrayDim::Dynamic))],
         "blake3WithKey" => vec![("data", byte_array(ArrayDim::Dynamic)), ("key", byte_array(ArrayDim::Fixed(32)))],
         "templateHash" => vec![("templatePrefix", byte_array(ArrayDim::Dynamic)), ("templateSuffix", byte_array(ArrayDim::Dynamic))],

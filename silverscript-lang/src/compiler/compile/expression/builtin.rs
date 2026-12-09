@@ -1,5 +1,7 @@
 use super::*;
-use crate::compiler::builtin_types::{builtin_parameters, g16_verify_parameter_types, r0_succinct_verify_unavailable};
+use crate::compiler::builtin_types::{
+    BuiltinReturn, builtin_parameters, builtin_return, g16_verify_parameter_types, r0_succinct_verify_unavailable,
+};
 use kaspa_txscript::zk_precompiles::tags::ZkTag;
 use kaspa_txscript_zk_sdk::append_r0_groth16_verifier_dynamic_image_id;
 
@@ -48,6 +50,11 @@ pub(super) fn compile_call_expr<'i>(
 
 fn opcode_builtin(name: &str) -> Option<u8> {
     Some(match name {
+        "blake2s" => OpBlake2s,
+        "qm31Add" => OpQm31Add,
+        "qm31Sub" => OpQm31Sub,
+        "qm31Mul" => OpQm31Mul,
+        "qm31Inv" => OpQm31Inv,
         "OpTxSubnetId" => OpTxSubnetId,
         "OpTxGas" => OpTxGas,
         "OpTxPayloadLen" => OpTxPayloadLen,
@@ -349,7 +356,13 @@ fn compile_opcode_call<'i>(
     args: &[Expr<'i>],
     opcode: u8,
 ) -> Result<(), CompilerError> {
-    compile_typed_builtin_args(ctx, name, args)?;
+    if let Some(BuiltinReturn::Qm31(_)) = builtin_return(name) {
+        for arg in args {
+            compile_call_arg_with_context(ctx, arg)?;
+        }
+    } else {
+        compile_typed_builtin_args(ctx, name, args)?;
+    }
     ctx.emit_op(opcode, 1 - args.len() as i64)?;
     Ok(())
 }

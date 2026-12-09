@@ -462,22 +462,23 @@ fn compile_function_call_statement<'i>(
         )
         .map(|_| Vec::new());
     }
-    match builtin_return(name) {
+    let return_type = match builtin_return(name) {
         Some(BuiltinReturn::Void) => {
             ctx.compile_void_builtin_call(name, args)?;
             return Ok(Vec::new());
         }
-        Some(BuiltinReturn::Value(return_type)) => {
-            ctx.compile_expr(&Expr::call(name, args.to_vec()), Some(&return_type))?;
-            ctx.builder.add_op(OpDrop)?;
-            return Ok(Vec::new());
+        Some(BuiltinReturn::Value(return_type)) => Some(return_type),
+        Some(BuiltinReturn::Qm31(_)) => None,
+        None => {
+            return Err(CompilerError::Unsupported(format!(
+                "inline lowering must eliminate internal function calls before compilation, found '{}()'",
+                name
+            )));
         }
-        None => {}
-    }
-    Err(CompilerError::Unsupported(format!(
-        "inline lowering must eliminate internal function calls before compilation, found '{}()'",
-        name
-    )))
+    };
+    ctx.compile_expr(&Expr::call(name, args.to_vec()), return_type.as_ref())?;
+    ctx.builder.add_op(OpDrop)?;
+    Ok(Vec::new())
 }
 
 fn compile_state_function_call_assign_statement<'i>(

@@ -304,7 +304,9 @@ fn step(state: &mut Stack, instruction: &Instruction, at: &Location<'_>) -> Resu
                 | Op0NotEqual
                 | OpSHA256
                 | OpBlake2b
+                | OpBlake2s
                 | OpBlake3
+                | OpQm31Inv
                 | OpBin2Num
                 | OpOutpointTxId
                 | OpOutpointIndex
@@ -328,7 +330,7 @@ fn step(state: &mut Stack, instruction: &Instruction, at: &Location<'_>) -> Resu
                 OpEqual | OpCat | OpAnd | OpOr | OpXor | OpAdd | OpSub | OpMul | OpDiv | OpMod | OpBoolAnd | OpBoolOr | OpNumEqual
                 | OpNumNotEqual | OpLessThan | OpGreaterThan | OpLessThanOrEqual | OpGreaterThanOrEqual | OpMin | OpMax
                 | OpBlake2bWithKey | OpBlake3WithKey | OpCheckSig | OpCheckSigECDSA | OpTxPayloadSubstr | OpAuthOutputIdx
-                | OpNum2Bin | OpCovInputIdx | OpCovOutputIdx => (2, 1),
+                | OpNum2Bin | OpCovInputIdx | OpCovOutputIdx | OpQm31Add | OpQm31Sub | OpQm31Mul => (2, 1),
                 OpSubstr
                 | OpWithin
                 | OpTxInputScriptSigSubstr

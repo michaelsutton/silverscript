@@ -235,6 +235,26 @@ function blake2b(byte[] data) : (byte[32]);
 function blake2bWithKey(byte[] data, byte[] key) : (byte[32]);
 
 /**
+ * Hash `data` with BLAKE2s-256 and return 32 bytes.
+ */
+function blake2s(byte[] data) : (byte[32]);
+
+/**
+ * Field arithmetic over M31, CM31, and QM31 encodings of 4, 8, and 16 bytes.
+ * Each 4-byte limb stores a canonical little-endian M31 coefficient.
+ * Binary operations return the wider operand's width. Inversion preserves
+ * the input width and fails on zero.
+ *
+ * The compiler tracks the exact result width when possible, including a
+ * binary call with one fixed 16-byte operand and one dynamic operand.
+ * Otherwise it uses `byte[]`. The VM validates operand encodings.
+ */
+function qm31Add(byte[] lhs, byte[] rhs) : (byte[]);
+function qm31Sub(byte[] lhs, byte[] rhs) : (byte[]);
+function qm31Mul(byte[] lhs, byte[] rhs) : (byte[]);
+function qm31Inv(byte[] value) : (byte[]);
+
+/**
  * Role:
  *      Calculate a Blake3 hash.
  *

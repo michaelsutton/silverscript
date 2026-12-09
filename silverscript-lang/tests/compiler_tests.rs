@@ -16983,6 +16983,87 @@ fn blake2b_builtins_lower_and_execute_correctly() {
 }
 
 #[test]
+fn blake2s_and_qm31_builtins_lower_and_execute_correctly() {
+    let source = r#"
+        contract FieldAndHash() {
+            int constant QUARTIC_WIDTH = 16;
+
+            entry main() {
+                byte[32] digest = blake2s(byte[]("abc"));
+                require(digest == byte[32](0x508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982));
+
+                byte[4] base = byte[4](0x02000000);
+                byte[8] i = byte[8](0x0000000001000000);
+                byte[QUARTIC_WIDTH] u = byte[16](0x00000000000000000100000000000000);
+                byte[] dynamic = byte[](base);
+
+                byte[4] inverse = qm31Inv(base);
+                require(inverse == byte[4](0x00000040));
+                require(qm31Mul(i, i) == byte[8](0xfeffff7f00000000));
+                byte[_] uSquared = qm31Mul(u, u);
+                require(uSquared == byte[16](0x02000000010000000000000000000000));
+
+                byte[8] sum = qm31Add(base, i);
+                require(sum == byte[8](0x0200000001000000));
+                byte[] difference = qm31Sub(i, dynamic);
+                require(difference == byte[](byte[8](0xfdffff7f01000000)));
+                byte[16] product = qm31Mul(dynamic, u);
+                require(product == byte[16](0x00000000000000000200000000000000));
+                require(qm31Mul(u, dynamic) == product);
+                qm31Inv(base);
+            }
+        }
+    "#;
+    let compiled = compile_contract(source, &[], CompileOptions::default()).expect("BLAKE2s and QM31 builtins compile");
+    let script = bytecode(&compiled);
+    let asm = script_to_str(&script).expect("field and hash script disassembles");
+    for opcode in ["OpBlake2s", "OpQm31Add", "OpQm31Sub", "OpQm31Mul", "OpQm31Inv"] {
+        assert!(asm.split_whitespace().any(|part| part == opcode), "expected {opcode} in generated script: {asm}");
+    }
+    run_bytecode_with_dispatch_tag(script, dispatch_tag_for(&compiled, "main")).expect("BLAKE2s and QM31 builtins execute");
+}
+
+#[test]
+fn blake2s_and_qm31_builtins_check_arity_and_types() {
+    let cases = [
+        ("blake2s()", "expects 1 arguments"),
+        ("blake2s(base)", "argument 'data' expects byte[], got byte[4]"),
+        ("qm31Add(base)", "expects 2 arguments"),
+        ("qm31Sub(1, base)", "argument 'lhs' expects byte[4], byte[8], byte[16], or byte[], got int"),
+        ("qm31Mul(base, byte[12](0x000000000000000000000000))", "got byte[12]"),
+        ("qm31Inv(base, base)", "expects 1 arguments"),
+        ("qm31Inv(int[4]{0, 0, 0, 0})", "got int[4]"),
+    ];
+    for (call, expected) in cases {
+        let source = format!("contract Test() {{ entry main(byte[4] base) {{ {call}; require(true); }} }}");
+        let error = compile_contract(&source, &[], CompileOptions::default()).expect_err("invalid builtin call must fail");
+        assert!(error.to_string().contains(expected), "unexpected error for {call}: {error}");
+    }
+}
+
+#[test]
+fn qm31_builtins_check_dynamic_operands_in_the_vm() {
+    let source = r#"
+        contract Test() {
+            entry main(byte[] input) {
+                require(qm31Inv(input).length >= 4);
+            }
+        }
+    "#;
+    let compiled = compile_contract(source, &[], CompileOptions::default()).expect("dynamic field operand compiles");
+    for (input, expected) in [
+        (vec![0; 12], "operand must be 4, 8 or 16 bytes"),
+        (vec![0xff, 0xff, 0xff, 0x7f], "not canonical"),
+        (vec![0; 4], "inverse of zero"),
+    ] {
+        let sigscript = encode_entry_sig_script(&compiled, "main", &[ArtifactValue::Bytes(input)])
+            .expect("dynamic byte array encodes as an argument");
+        let error = run_bytecode_with_sigscript(bytecode(&compiled), sigscript).expect_err("invalid field operand must fail");
+        assert!(error.to_string().contains(expected), "unexpected VM error: {error}");
+    }
+}
+
+#[test]
 fn blake3_builtins_lower_and_execute_correctly() {
     let data = b"genesis covenant";
     let key = std::array::from_fn(|i| i as u8);
